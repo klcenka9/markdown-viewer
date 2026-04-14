@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown Viewer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #21262d;
+            --border: #30363d;
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --accent: #58a6ff;
+            --accent-hover: #79b8ff;
+            --code-bg: #0d1117;
+            --scrollbar: #484f58;
+        }
+
+        .light-theme {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f6f8fa;
+            --bg-tertiary: #eaeef2;
+            --border: #d0d7de;
+            --text-primary: #1f2328;
+            --text-secondary: #656d76;
+            --accent: #0969da;
+            --accent-hover: #0550ae;
+            --code-bg: #f6f8fa;
+            --scrollbar: #c1c7cd;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            transition: background 0.3s, color 0.3s;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 24px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 600;
+            font-size: 18px;
+        }
+
+        .logo svg { width: 24px; height: 24px; stroke: var(--accent); }
+
+        .controls { display: flex; gap: 12px; align-items: center; }
+
+        .btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--text-primary);
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .btn:hover { background: var(--border); }
+        .btn svg { width: 16px; height: 16px; }
+        .btn-icon { padding: 8px; }
+
+        .theme-toggle {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .theme-toggle:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+        .file-input { display: none; }
+
+        main { display: grid; grid-template-columns: 1fr 1fr; height: calc(100vh - 57px); }
+
+        .editor-container, .preview-container { display: flex; flex-direction: column; overflow: hidden; }
+        .editor-container { border-right: 1px solid var(--border); }
+
+        .panel-header {
+            padding: 10px 16px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-secondary);
+        }
+
+        .editor {
+            flex: 1;
+            padding: 20px;
+            background: var(--bg-primary);
+            border: none;
+            outline: none;
+            resize: none;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            line-height: 1.7;
+            color: var(--text-primary);
+            tab-size: 2;
+        }
+
+        .editor::placeholder { color: var(--text-secondary); }
+
+        .preview {
+            flex: 1;
+            padding: 20px 32px;
+            background: var(--bg-primary);
+            overflow-y: auto;
+            line-height: 1.7;
+        }
+
+        .preview::-webkit-scrollbar { width: 8px; }
+        .preview::-webkit-scrollbar-track { background: var(--bg-secondary); }
+        .preview::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 4px; }
+
+        .preview h1, .preview h2, .preview h3, .preview h4, .preview h5, .preview h6 {
+            margin: 24px 0 16px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+
+        .preview h1 { font-size: 2em; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+        .preview h2 { font-size: 1.5em; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+        .preview h3 { font-size: 1.25em; }
+        .preview h4 { font-size: 1em; }
+
+        .preview p { margin: 16px 0; }
+        .preview a { color: var(--accent); text-decoration: none; }
+        .preview a:hover { text-decoration: underline; }
+
+        .preview code {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+
+        .preview pre {
+            background: var(--code-bg);
+            padding: 16px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin: 16px 0;
+            border: 1px solid var(--border);
+        }
+
+        .preview pre code { padding: 0; background: none; font-size: 13px; line-height: 1.5; }
+
+        .preview blockquote {
+            border-left: 4px solid var(--accent);
+            padding-left: 16px;
+            margin: 16px 0;
+            color: var(--text-secondary);
+        }
+
+        .preview ul, .preview ol { margin: 16px 0; padding-left: 24px; }
+        .preview li { margin: 8px 0; }
+        .preview img { max-width: 100%; border-radius: 8px; }
+
+        .preview table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+        .preview th, .preview td { border: 1px solid var(--border); padding: 10px 14px; text-align: left; }
+        .preview th { background: var(--bg-secondary); font-weight: 600; }
+        .preview hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+
+        .drop-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(88, 166, 255, 0.1);
+            border: 3px dashed var(--accent);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            pointer-events: none;
+        }
+
+        .drop-overlay.active { display: flex; }
+
+        .drop-message {
+            background: var(--bg-secondary);
+            padding: 32px 48px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 500;
+        }
+
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-secondary);
+            gap: 12px;
+        }
+
+        .empty-state svg { width: 48px; height: 48px; opacity: 0.5; }
+
+        @media (max-width: 768px) {
+            main { grid-template-columns: 1fr; }
+            .editor-container { border-right: none; border-bottom: 1px solid var(--border); height: 50%; }
+            .preview-container { height: 50%; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+            </svg>
+            Markdown Viewer
+        </div>
+        <div class="controls">
+            <button class="btn" id="openBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                </svg>
+                Otevřít soubor
+            </button>
+            <input type="file" id="fileInput" class="file-input" accept=".md,.markdown,.txt">
+            <button class="btn" id="downloadBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                Stáhnout
+            </button>
+            <button class="btn theme-toggle" id="themeToggle" title="Přepnout téma">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="sunIcon">
+                    <circle cx="12" cy="12" r="5"></circle>
+                    <line x1="12" y1="1" x2="12" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="23"></line>
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                    <line x1="1" y1="12" x2="3" y2="12"></line>
+                    <line x1="21" y1="12" x2="23" y2="12"></line>
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <main>
+        <div class="editor-container">
+            <div class="panel-header">Editor</div>
+            <textarea class="editor" id="editor" placeholder="Napište Markdown nebo přetáhněte soubor...
+
+# Nadpis
+**Tučný text** a *kurzíva*
+
+```javascript
+const hello = 'world';
+```
+
+- Položka seznamu
+- Další položka
+
+> Citace
+
+[Tabulka](https://example.com)"></textarea>
+        </div>
+        <div class="preview-container">
+            <div class="panel-header">Náhled</div>
+            <div class="preview" id="preview">
+                <div class="empty-state" id="emptyState">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                    </svg>
+                    <span>Začněte psát vlevo pro náhled...</span>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="drop-overlay" id="dropOverlay">
+        <div class="drop-message">Přetáhněte Markdown soubor</div>
+    </div>
+
+    <script>
+        marked.setOptions({
+            breaks: true,
+            gfm: true,
+            highlight: function(code, lang) {
+                if (lang && hljs.getLanguage(lang)) {
+                    return hljs.highlight(code, { language: lang }).value;
+                }
+                return hljs.highlightAuto(code).value;
+            }
+        });
+
+        const editor = document.getElementById('editor');
+        const preview = document.getElementById('preview');
+        const emptyState = document.getElementById('emptyState');
+        const fileInput = document.getElementById('fileInput');
+        const openBtn = document.getElementById('openBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const themeToggle = document.getElementById('themeToggle');
+        const dropOverlay = document.getElementById('dropOverlay');
+
+        function updatePreview() {
+            const text = editor.value;
+            if (text.trim()) {
+                emptyState.style.display = 'none';
+                preview.innerHTML = marked.parse(text);
+            } else {
+                emptyState.style.display = 'flex';
+                preview.innerHTML = '';
+                preview.appendChild(emptyState);
+            }
+        }
+
+        editor.addEventListener('input', updatePreview);
+
+        openBtn.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    editor.value = e.target.result;
+                    updatePreview();
+                };
+                reader.readAsText(file);
+            }
+        });
+
+        downloadBtn.addEventListener('click', () => {
+            const text = editor.value || '';
+            const blob = new Blob([text], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'document.md';
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        themeToggle.addEventListener('click', () => {
+            document.body.classList.toggle('light-theme');
+            localStorage.setItem('theme', document.body.classList.contains('light-theme') ? 'light' : 'dark');
+        });
+
+        if (localStorage.getItem('theme') === 'light') {
+            document.body.classList.add('light-theme');
+        }
+
+        document.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropOverlay.classList.add('active');
+        });
+
+        document.addEventListener('dragleave', (e) => {
+            if (e.relatedTarget === null) {
+                dropOverlay.classList.remove('active');
+            }
+        });
+
+        document.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropOverlay.classList.remove('active');
+            const file = e.dataTransfer.files[0];
+            if (file && (file.name.endsWith('.md') || file.name.endsWith('.markdown') || file.name.endsWith('.txt'))) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    editor.value = e.target.result;
+                    updatePreview();
+                };
+                reader.readAsText(file);
+            }
+        });
+
+        editor.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                const start = editor.selectionStart;
+                const end = editor.selectionEnd;
+                editor.value = editor.value.substring(0, start) + '  ' + editor.value.substring(end);
+                editor.selectionStart = editor.selectionEnd = start + 2;
+                updatePreview();
+            }
+        });
+    </script>
+</body>
+</html>
